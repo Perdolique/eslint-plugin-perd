@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/Perdolique/eslint-plugin-perd/compare/v0.1.0...v0.1.1) (2026-08-11)
+
+
+### Bug Fixes
+
+* **eslint-plugin-perd:** resolve review issues ([39027f9](https://github.com/Perdolique/eslint-plugin-perd/commit/39027f9ecd8fab36ef7145baa407f04a27adf179))
+
 ## 0.1.0 (2026-08-11)
 
 
