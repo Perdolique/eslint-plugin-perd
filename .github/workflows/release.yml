@@ -34,8 +34,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Checkout release tag
         uses: actions/checkout@v7
@@ -59,12 +57,5 @@ jobs:
       - name: Check package
         run: pnpm check
 
-      - name: Publish first release with bootstrap token
-        if: ${{ env.NPM_TOKEN != '' }}
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ env.NPM_TOKEN }}
-
       - name: Publish with npm trusted publishing
-        if: ${{ env.NPM_TOKEN == '' }}
         run: npm publish
