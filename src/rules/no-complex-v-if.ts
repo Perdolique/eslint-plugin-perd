@@ -37,25 +37,28 @@ function isReferenceOnly(node: AST.ESLintExpression): boolean {
       typeof node.property.value === "boolean" ||
       typeof node.property.value === "bigint");
 
-  return isReferenceOnly(node.property) || isPrimitiveLiteral;
+  const isStaticTemplateLiteral =
+    node.property.type === "TemplateLiteral" && node.property.expressions.length === 0;
+
+  return isReferenceOnly(node.property) || isPrimitiveLiteral || isStaticTemplateLiteral;
 }
 
 function usesAncestorTemplateVariable(
-  expression: AST.ESLintExpression,
+  references: AST.VExpressionContainer["references"],
   ancestors: AST.VElement[],
 ): boolean {
-  const [expressionStart, expressionEnd] = expression.range;
+  const ancestorVariables = new Set<AST.Variable>();
 
-  return ancestors.some((element) =>
-    element.variables.some(
-      (variable) =>
-        (variable.kind === "v-for" || variable.kind === "scope") &&
-        variable.references.some((reference) => {
-          const [referenceStart, referenceEnd] = reference.id.range;
+  for (const element of ancestors) {
+    for (const variable of element.variables) {
+      if (variable.kind === "v-for" || variable.kind === "scope") {
+        ancestorVariables.add(variable);
+      }
+    }
+  }
 
-          return referenceStart >= expressionStart && referenceEnd <= expressionEnd;
-        }),
-    ),
+  return references.some(
+    (reference) => reference.variable !== null && ancestorVariables.has(reference.variable),
   );
 }
 
@@ -99,15 +102,19 @@ const rule: Rule.RuleModule = {
           return;
         }
 
-        const expression = node.value?.expression as AST.ESLintExpression | null | undefined;
+        const expressionContainer = node.value;
+        const expression = expressionContainer?.expression as
+          | AST.ESLintExpression
+          | null
+          | undefined;
 
-        if (!expression || isReferenceOnly(expression)) {
+        if (!expressionContainer || !expression || isReferenceOnly(expression)) {
           return;
         }
 
         const ancestorElements = elementStack.slice(0, -1);
 
-        if (usesAncestorTemplateVariable(expression, ancestorElements)) {
+        if (usesAncestorTemplateVariable(expressionContainer.references, ancestorElements)) {
           return;
         }
 

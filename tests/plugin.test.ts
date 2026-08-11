@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import typescriptParser from "@typescript-eslint/parser";
 import { ESLint } from "eslint";
 
+import packageMetadata from "../package.json" with { type: "json" };
 import plugin from "../src/index.ts";
 
 describe("plugin", () => {
@@ -13,8 +14,20 @@ describe("plugin", () => {
     assert.deepEqual(Object.keys(pluginModule), ["default"]);
     assert.equal(plugin.meta.name, "eslint-plugin-perd");
     assert.equal(plugin.meta.namespace, "perd");
-    assert.equal(plugin.meta.version, "0.1.0");
+    assert.equal(plugin.meta.version, packageMetadata.version);
     assert.equal(plugin.rules["no-complex-v-if"] !== undefined, true);
+  });
+
+  it("limits the recommended config to Vue files", async () => {
+    const eslint = new ESLint({
+      overrideConfig: plugin.configs.recommended,
+      overrideConfigFile: true,
+    });
+    const config = await eslint.calculateConfigForFile("index.js");
+
+    assert.ok(config);
+    assert.equal(config.plugins.perd, undefined);
+    assert.equal(config.rules?.["perd/no-complex-v-if"], undefined);
   });
 
   it("lints Vue templates through the recommended config", async () => {

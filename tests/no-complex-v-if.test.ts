@@ -25,7 +25,10 @@ ruleTester.run("no-complex-v-if", rule, {
     { code: '<template><div v-if="user.isAdmin" /></template>' },
     { code: '<template><div v-if="account?.permissions?.admin" /></template>' },
     { code: '<template><div v-if="states[currentState]" /></template>' },
+    { code: '<template><div v-if="states[settings.currentState]" /></template>' },
     { code: '<template><div v-if="items[0]" /></template>' },
+    { code: "<template><div v-if=\"items['active']\" /></template>" },
+    { code: '<template><div v-if="items[`active`]" /></template>' },
     {
       code: '<template><div v-else v-show="ready" :class="ready && active" @click="run() && track()">{{ ready && active }}</div></template>',
     },
@@ -85,6 +88,11 @@ ruleTester.run("no-complex-v-if", rule, {
     },
     {
       code: '<template><div v-if="states[getCurrentState()]" /></template>',
+      errors: [{ messageId: "extractCondition" }],
+      output: null,
+    },
+    {
+      code: '<template><div v-if="states[`${currentState}`]" /></template>',
       errors: [{ messageId: "extractCondition" }],
       output: null,
     },
