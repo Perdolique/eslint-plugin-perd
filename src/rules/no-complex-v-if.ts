@@ -1,0 +1,123 @@
+import type { Rule } from "eslint";
+import type { AST } from "vue-eslint-parser";
+
+const messageId = "extractCondition";
+type VueParserServices = NonNullable<AST.ESLintExtendedProgram["services"]>;
+
+function isReferenceOnly(node: AST.ESLintExpression): boolean {
+  if (node.type === "Identifier" || node.type === "ThisExpression") {
+    return true;
+  }
+
+  if (node.type === "ChainExpression") {
+    return isReferenceOnly(node.expression);
+  }
+
+  if (
+    node.type !== "MemberExpression" ||
+    node.object.type === "Super" ||
+    !isReferenceOnly(node.object)
+  ) {
+    return false;
+  }
+
+  if (!node.computed) {
+    return true;
+  }
+
+  if (node.property.type === "PrivateIdentifier") {
+    return false;
+  }
+
+  const isPrimitiveLiteral =
+    node.property.type === "Literal" &&
+    (node.property.value === null ||
+      typeof node.property.value === "string" ||
+      typeof node.property.value === "number" ||
+      typeof node.property.value === "boolean" ||
+      typeof node.property.value === "bigint");
+
+  return isReferenceOnly(node.property) || isPrimitiveLiteral;
+}
+
+function usesAncestorTemplateVariable(
+  expression: AST.ESLintExpression,
+  ancestors: AST.VElement[],
+): boolean {
+  const [expressionStart, expressionEnd] = expression.range;
+
+  return ancestors.some((element) =>
+    element.variables.some(
+      (variable) =>
+        (variable.kind === "v-for" || variable.kind === "scope") &&
+        variable.references.some((reference) => {
+          const [referenceStart, referenceEnd] = reference.id.range;
+
+          return referenceStart >= expressionStart && referenceEnd <= expressionEnd;
+        }),
+    ),
+  );
+}
+
+const rule: Rule.RuleModule = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description: "require v-if conditions to contain only references",
+      recommended: true,
+      url: "https://github.com/Perdolique/eslint-plugin-perd/blob/master/docs/rules/no-complex-v-if.md",
+    },
+    languages: ["*"],
+    schema: [],
+    messages: {
+      [messageId]:
+        "Extract this condition into a named computed value in <script> and reference that value from the template.",
+    },
+  },
+  create(context) {
+    const parserServices = context.sourceCode.parserServices as Partial<VueParserServices>;
+
+    if (typeof parserServices.defineTemplateBodyVisitor !== "function") {
+      throw new Error(
+        "perd/no-complex-v-if requires vue-eslint-parser. Configure it as languageOptions.parser.",
+      );
+    }
+
+    const elementStack: AST.VElement[] = [];
+
+    return parserServices.defineTemplateBodyVisitor({
+      VElement(node: AST.VElement) {
+        elementStack.push(node);
+      },
+      "VElement:exit"() {
+        elementStack.pop();
+      },
+      "VAttribute[directive=true]"(node: AST.VDirective) {
+        const directiveName = node.key.name.name;
+
+        if (directiveName !== "if" && directiveName !== "else-if") {
+          return;
+        }
+
+        const expression = node.value?.expression as AST.ESLintExpression | null | undefined;
+
+        if (!expression || isReferenceOnly(expression)) {
+          return;
+        }
+
+        const ancestorElements = elementStack.slice(0, -1);
+
+        if (usesAncestorTemplateVariable(expression, ancestorElements)) {
+          return;
+        }
+
+        context.report({
+          node: expression,
+          messageId,
+        });
+      },
+    }) as Rule.RuleListener;
+  },
+};
+
+export default rule;
